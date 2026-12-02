@@ -70,6 +70,9 @@ function totals(c){
     return a;
   },{positions:0,value:0,physical:0,committed:0,available:0});
 }
+function hasScope(c){
+  return c.summary.some(r=>M.matchScope(r,scope()));
+}
 function drawChart(){
   if(state.chart){state.chart.destroy();state.chart=null}
   const canvas=$('histChart'),wrap=canvas.parentElement;
@@ -86,7 +89,8 @@ function drawChart(){
   const visible=state.index.cuts.filter(c=>c.cutoff<=cut().cutoff).slice(-12);
   state.chart=new Chart(canvas,{type:'line',data:{
     labels:visible.map(c=>c.cutoff.split('-').reverse().join('/')),
-    datasets:[{label:'Existencia física · '+selectedUnit(),data:visible.map(c=>totals(c).physical),
+    datasets:[{label:'Existencia física · '+selectedUnit(),data:visible.map(c=>
+      scope().warehouse==='MT005'&&!hasScope(c)?null:totals(c).physical),
       borderColor:'#0D6B5E',backgroundColor:'#E6F4F1',borderWidth:2,
       pointBackgroundColor:'#1B3A5C',pointRadius:4,tension:0.15,fill:false}]
   },options:{responsive:true,maintainAspectRatio:false,animation:false,
@@ -120,11 +124,20 @@ function renderRows(){
 function render(){
   const current=cut();if(!current||!state.detail)return;
   const t=totals(current),compare=state.index.cuts.find(c=>c.id===$('histCompare').value);
+  if(scope().warehouse==='MT005'&&!hasScope(current)){
+    $('histBody').hidden=true;
+    message('Sin registros de Avíos para este corte y empresa.','warn');
+    return;
+  }
+  $('histBody').hidden=false;
+  message('Corte '+current.cutoff+' verificado · '+num(state.detail.stock.length)+' posiciones.');
   $('histValue').textContent=money(t.value);$('histPositions').textContent=num(t.positions);
   $('histPhysical').textContent=num(t.physical);$('histUnitLabel').textContent=selectedUnit()+' · existencia física';
   $('histCommitted').textContent=num(t.committed)+' '+selectedUnit();
   $('histAvailable').textContent=num(t.available)+' '+selectedUnit()+' disponibles';
-  $('histDelta').textContent=compare
+  $('histDelta').textContent=compare&&scope().warehouse==='MT005'&&!hasScope(compare)
+    ?'El corte del '+compare.cutoff+' no contiene registros de Avíos para esta selección.'
+    :compare
     ?'Variación frente al '+compare.cutoff+': '+(t.physical-totals(compare).physical>=0?'+':'')+
       num(t.physical-totals(compare).physical)+' '+selectedUnit()+' de existencia física.'
     :'Se necesitan dos cortes para comparar.';

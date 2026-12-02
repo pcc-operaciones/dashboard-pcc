@@ -16,7 +16,13 @@ if(typeof Chart!=='undefined'&&typeof ChartDataLabels!=='undefined')Chart.regist
 let materialPage=0,coveragePage=0,agePage=0,stockAgePage=0;
 let docsMode='rows';
 let monthlyMode='quantity',detailCode='',detailLimit=100;
-const stockChartMode={MT001:'quantity',MT002:'quantity'};
+const areas={telas:'MT001',insumos:'MT002',avios:'MT005'};
+const stockCharts=[
+  ['MT001','fabric','Fabric','MT'],
+  ['MT002','supply','Supply','UND'],
+  ['MT005','trims','Trims','UND']
+];
+const stockChartMode={};
 const pageSize=100;
 const n=v=>{const x=Number(v);if(!Number.isFinite(x))throw Error('Valor numérico inválido en la hoja');return x};
 const str=v=>String(v==null?'':v).trim();
@@ -102,13 +108,13 @@ function fillUnits(preferDefault=false){
     .map(r=>r.unit).filter(Boolean))].sort();
   const previous=$('unit').value;
   $('unit').innerHTML=units.map(u=>'<option value="'+esc(u)+'">'+esc(u)+'</option>').join('');
-  const preferred=document.body.dataset.area==='insumos'?'UND':'MT';
+  const preferred=stockCharts.find(([warehouse])=>warehouse===selectedScope.warehouse)?.[3]||'MT';
   $('unit').value=!preferDefault&&units.includes(previous)?previous:
     units.includes(preferred)?preferred:units[0]||'';
 }
 function fillWarehouseUnits(){
-  for(const [id,warehouse,preferred] of [['fabricUnit','MT001','MT'],['supplyUnit','MT002','UND']]){
-    const select=$(id),previous=select.value,company=$('company').value;
+  for(const [warehouse,prefix,,preferred] of stockCharts){
+    const select=$(prefix+'Unit'),previous=select.value,company=$('company').value;
     const units=[...new Set(state.stock.filter(r=>r.warehouse===warehouse&&
       (company==='all'||r.company===company)).map(r=>r.unit))].sort();
     select.innerHTML=units.map(u=>'<option value="'+esc(u)+'">'+esc(u)+'</option>').join('');
@@ -116,11 +122,11 @@ function fillWarehouseUnits(){
   }
 }
 function fillRotationUnits(preferDefault=false){
-  const s=scope(),allowed=['MT001','MT002'].filter(warehouse=>
+  const s=scope(),allowed=Object.keys(M.WAREHOUSES).filter(warehouse=>
     state.stock.some(r=>r.warehouse===warehouse&&M.matchScope(r,s)));
   const warehouse=$('rotWarehouse');
   for(const option of warehouse.options)option.disabled=!allowed.includes(option.value);
-  if(!allowed.includes(warehouse.value)){warehouse.value=allowed[0]||'MT001';preferDefault=true}
+  if(!allowed.includes(warehouse.value)){warehouse.value=allowed[0]||s.warehouse;preferDefault=true}
   const units=[...new Set(state.stock.filter(r=>r.warehouse===warehouse.value&&M.matchScope(r,s))
     .map(r=>r.unit))].sort(),select=$('rotUnit'),previous=select.value;
   select.innerHTML=units.map(u=>'<option value="'+esc(u)+'">'+esc(u)+'</option>').join('');
@@ -145,8 +151,9 @@ function setPage(name){
 }
 function setArea(area){
   document.body.dataset.area=area;
-  $('type').value=area==='telas'?'Telas':area==='insumos'?'Insumos':'all';
-  $('warehouse').value=area==='telas'?'MT001':area==='insumos'?'MT002':'all';
+  const warehouse=areas[area],name=M.WAREHOUSES[warehouse];
+  $('type').value=name||'all';
+  $('warehouse').value=warehouse||'all';
   $('detailNav').hidden=area==='general';
   document.querySelector('.fabric-nav').hidden=area!=='telas';
   document.querySelector('.supply-nav').hidden=area!=='insumos';
@@ -155,9 +162,8 @@ function setArea(area){
     button.classList.toggle('active',selected);
     button.setAttribute('aria-pressed',String(selected));
   });
-  $('inventoryTitle').textContent=area==='general'?'Resumen de Logística':
-    area==='telas'?'Inventario de telas · MT001':'Inventario de insumos · MT002';
-  const material=area==='insumos'?'insumos':'telas';
+  const material=(name||'materiales').toLocaleLowerCase('es');
+  $('inventoryTitle').textContent=name?'Inventario de '+material+' · '+warehouse:'Resumen de Logística';
   $('movementTitle').textContent='Movimientos de '+material;
   $('ageTitle').textContent='Antigüedad de '+material;
   $('rotationTitle').textContent='Rotación de '+material+' e inventario en días';
@@ -197,7 +203,7 @@ function chart(id,type,data,options){
 }
 function warehouseGroups(stock){
   const groups=[];
-  for(const co of ['EU','TEX'])for(const wh of ['MT001','MT002']){
+  for(const co of ['EU','TEX'])for(const wh of Object.keys(M.WAREHOUSES)){
     const rows=stock.filter(r=>r.company===co&&r.warehouse===wh);
     if(rows.length)groups.push({label:co+' · '+M.WAREHOUSES[wh],summary:M.stockSummary(rows)});
   }
@@ -216,18 +222,19 @@ function renderCharts(){
         color:'#fff',font:{family:'DM Sans',size:10,weight:700},
         formatter:(v,context)=>context?.chart?.width<650?moneyCompact(v):money(v)}},
       scales:{x:{beginAtZero:true,ticks:{callback:v=>moneyCompact(v)}}}});
-    for(const [id,warehouse,selectId] of [['chartFabric','MT001','fabricUnit'],['chartSupply','MT002','supplyUnit']]){
+    for(const [warehouse,prefix,chartSuffix] of stockCharts){
+      const id='chart'+chartSuffix;
       const card=$(id).closest('.chart-card');
       card.hidden=!stock.some(r=>r.warehouse===warehouse);
       if(card.hidden){if(charts[id])charts[id].destroy();delete charts[id];continue}
-      const selected=$(selectId).value,valueMode=stockChartMode[warehouse]==='value';
-      $(warehouse==='MT001'?'fabricUnitLabel':'supplyUnitLabel').hidden=valueMode;
+      const selected=$(prefix+'Unit').value,valueMode=stockChartMode[warehouse]==='value';
+      $(prefix+'UnitLabel').hidden=valueMode;
       const byCompany=['EU','TEX'].filter(company=>s.company==='all'||s.company===company)
         .map(company=>({company,summary:M.stockSummary(stock.filter(r=>r.company===company&&
           r.warehouse===warehouse&&r.unit===selected)),value:M.stockSummary(stock.filter(r=>
           r.company===company&&r.warehouse===warehouse)).value}));
       const selectedSummary=M.stockSummary(stock.filter(r=>r.warehouse===warehouse&&r.unit===selected));
-      $(warehouse==='MT001'?'fabricSummary':'supplySummary').textContent=
+      $(prefix+'Summary').textContent=
         valueMode?'Existencia al corte: '+money(byCompany.reduce((total,r)=>total+r.value,0))+
           ' · valor según SIESA; el compromiso no tiene valoración separada en la fuente.':
           'Físico '+num(selectedSummary.quantity[selected])+' '+selected+' · Comprometido '+
@@ -298,7 +305,7 @@ function renderCharts(){
   }
   if(activePage()==='antiguedad'){
     if(state.age.length){
-      const age=stockAgeRows(false),material=document.body.dataset.area==='insumos'?'Insumos':'Telas';
+      const age=stockAgeRows(false),material=M.WAREHOUSES[s.warehouse];
       const groups=['EU · '+material,'TEX · '+material];
       chart('chartStockAge','bar',{labels:groups,datasets:[
         '0–30','31–60','61–90','+90','Sin edad'].map((label,index)=>({label,
@@ -411,7 +418,7 @@ function renderStockAge(){
   $('stockAgePanel').hidden=!ready;
   $('stockAgeChartPanel').hidden=!ready;
   if(!ready)return;
-  const groups=[['EU','MT001'],['EU','MT002'],['TEX','MT001'],['TEX','MT002']];
+  const groups=['EU','TEX'].flatMap(company=>Object.keys(M.WAREHOUSES).map(warehouse=>[company,warehouse]));
   table('stockAgeMatrix',groups.filter(([company,warehouse])=>all.some(r=>r.company===company&&r.warehouse===warehouse))
     .map(([company,warehouse])=>{
       const selected=all.filter(r=>r.company===company&&r.warehouse===warehouse),
@@ -529,7 +536,7 @@ function renderRotation(){
   const result=M.daysAndRotation(state.stock.filter(r=>M.matchScope(r,s)),
     state.moves.filter(r=>M.matchScope(r,s)),from,to,warehouse,selectedUnit);
   $('rotDays').textContent=result.daysOfInventory===null?'—':num(result.daysOfInventory)+' d';
-  $('rotDaysSub').textContent=warehouse+' · '+selectedUnit+' · meta 45 días ±10 %';
+  $('rotDaysSub').textContent=warehouse+' · '+selectedUnit+(warehouse==='MT005'?'':' · meta 45 días ±10 %');
   $('rotAnnual').textContent=result.annualizedRotation===null?'—':num(result.annualizedRotation)+'×';
   $('rotNet').textContent=num(result.consumption);$('rotNetSub').textContent=selectedUnit+' · '+result.periodDays+' días';
   $('rotDaily').textContent=result.periodDays?num(result.consumption/result.periodDays):'—';
@@ -551,11 +558,13 @@ function render(){
   $('headerCut').textContent='Corte '+date(state.meta.corte_inventario);
   const area=document.body.dataset.area;
   $('scopeCaption').textContent='Existencias al '+date(state.meta.corte_inventario)+' · '+
-    (area==='general'?'EU y TEX por tipo de bodega.':area==='telas'?'Telas · MT001 · EU y TEX.':'Insumos · MT002 · EU y TEX.');
+    (area==='general'?'EU y TEX por tipo de bodega.':M.WAREHOUSES[s.warehouse]+' · '+s.warehouse+' · EU y TEX.');
   $('value').textContent=money(sum.value);$('positions').textContent=num(sum.positions);
   const areaStock=state.stock.filter(r=>s.company==='all'||r.company===s.company);
   $('valueFabric').textContent=money(M.stockSummary(areaStock.filter(r=>r.warehouse==='MT001')).value);
   $('valueSupply').textContent=money(M.stockSummary(areaStock.filter(r=>r.warehouse==='MT002')).value);
+  const trims=areaStock.filter(r=>r.warehouse==='MT005');
+  $('valueTrims').textContent=trims.length?money(M.stockSummary(trims).value):'—';
   $('physical').textContent=num(sum.quantity[u]);
   $('physicalSub').textContent=u+' · existencia física';
   $('committed').textContent=num(sum.committed[u])+' '+u;
@@ -576,10 +585,10 @@ function render(){
   $('noConsumption90Sub').textContent=money(noCpn.reduce((total,r)=>total+r.costTotal,0))+' en existencias';
   $('obsolescence').textContent=state.age.length?money(state.age.filter(r=>M.matchScope(r,s))
     .reduce((total,r)=>total+r.riskValue,0)):'—';
-  const ageWarehouse=area==='insumos'?'MT002':'MT001',ageUnit=area==='insumos'?'UND':'MT';
-  const agedGroup=state.age.filter(r=>M.matchScope(r,s)&&r.warehouse===ageWarehouse&&r.unit===ageUnit);
+  const ageUnit=area==='avios'?u:area==='insumos'?'UND':'MT';
+  const agedGroup=state.age.filter(r=>M.matchScope(r,s)&&r.unit===ageUnit);
   $('obsolescenceMeters').textContent=area==='general'?
-    'Cantidades por separado en Telas e Insumos':state.age.length?
+    'Cantidades separadas por bodega y unidad':state.age.length?
       num(agedGroup.reduce((total,r)=>total+r.qty[3],0))+' '+ageUnit+' +90 · '+
       num(agedGroup.reduce((total,r)=>total+r.qty[4],0))+' '+ageUnit+' sin edad':
       'Cantidad +90 días: —';
@@ -591,7 +600,7 @@ function render(){
     '</td><td class="num">'+num(g.positions)+'</td><td class="num">'+money(g.value)+
     '</td><td class="num">'+num(g.physical)+' '+esc(u)+'</td><td class="num">'+
     num(g.committed)+' '+esc(u)+'</td><td class="num">'+num(g.available)+' '+esc(u)+'</td></tr>').join(''));
-  const ms=M.movementSummary(moves,u),codes=['CPN','EAC','DCN','RM','DCP','AIC','EIV','ENS'];
+  const ms=M.movementSummary(moves,u),codes=Object.keys(M.TYPES);
   const docRows=codes.filter(c=>ms.codes[c]).map(code=>({code,name:M.TYPES[code],...ms.codes[code]}));
   const shownDocs=docsGrid.apply(docRows);
   table('docs',shownDocs.map(d=>'<tr><td><button type="button" class="document-detail" data-doc="'+esc(d.code)+'" aria-label="Ver detalle de '+esc(d.name)+'"><span class="pill">'+esc(d.code)+'</span> '+esc(d.name)+'</button>'+
@@ -811,18 +820,21 @@ $('movementAll').addEventListener('click',()=>{
   $('movementTo').value=state.meta.movimientos_hasta;
   render();
 });
-for(const id of ['fabricUnit','supplyUnit'])$(id).addEventListener('change',render);
-for(const [buttonId,warehouse,mode] of [
-  ['fabricQuantityMode','MT001','quantity'],['fabricValueMode','MT001','value'],
-  ['supplyQuantityMode','MT002','quantity'],['supplyValueMode','MT002','value']])$(buttonId).addEventListener('click',()=>{
-    stockChartMode[warehouse]=mode;
-    for(const [id,buttonMode] of [[warehouse==='MT001'?'fabricQuantityMode':'supplyQuantityMode','quantity'],
-      [warehouse==='MT001'?'fabricValueMode':'supplyValueMode','value']]){
-      $(id).classList.toggle('active',buttonMode===mode);
-      $(id).setAttribute('aria-pressed',String(buttonMode===mode));
-    }
-    renderCharts();
-  });
+for(const [warehouse,prefix] of stockCharts){
+  $(prefix+'Unit').addEventListener('change',render);
+  const quantity=$(prefix+'QuantityMode'),value=$(prefix+'ValueMode');
+  for(const [button,mode] of [[quantity,'quantity'],[value,'value']]){
+    button.addEventListener('click',()=>{
+      stockChartMode[warehouse]=mode;
+      for(const control of [quantity,value]){
+        const active=control===button;
+        control.classList.toggle('active',active);
+        control.setAttribute('aria-pressed',String(active));
+      }
+      renderCharts();
+    });
+  }
+}
 for(const id of ['rotWarehouse','rotUnit'])$(id).addEventListener('change',()=>{
   if(id==='rotWarehouse')fillRotationUnits(true);renderRotation();
 });

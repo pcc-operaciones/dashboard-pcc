@@ -7,6 +7,11 @@ const moneyCompact=value=>'$ '+compact.format(Number(value)||0);
 const pct=value=>fmt.format(value)+' %';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const state={data:null,index:null,charts:{},request:0};
+const warehousePanels=[
+  ['MT001','Fabric',['#0D6B5E','#1B3A5C'],['#0D6B5E','#44B2A0']],
+  ['MT002','Supply',['#36A38E','#4E6F98'],['#1B3A5C','#6C91BC']],
+  ['MT005','Trims',['#876331','#4D6087'],['#876331','#D5AA64']]
+];
 function company(){return $('company').value}
 function selected(row){return company()==='all'||row.company===company()}
 function draw(id,config){
@@ -38,27 +43,22 @@ function chartOptions(asValue=true){
 }
 function renderCurrentAge(){
   if(!state.data)return;
-  for(const [warehouse,valueId,noteId,cardId] of [
-    ['MT001','agedFabricValue','agedFabricNote','agedFabricCard'],
-    ['MT002','agedSupplyValue','agedSupplyNote','agedSupplyCard']]){
+  for(const [warehouse,prefix] of warehousePanels){
     const rows=state.data.age.filter(r=>selected(r)&&r.warehouse===warehouse);
-    $(valueId).textContent=state.data.age.length?money(rows.reduce((sum,r)=>sum+r.riskValue,0)):'—';
-    $(noteId).textContent=state.data.age.length?
+    $('aged'+prefix+'Value').textContent=rows.length?money(rows.reduce((sum,r)=>sum+r.riskValue,0)):'—';
+    $('aged'+prefix+'Note').textContent=rows.length?
       num(rows.filter(r=>r.riskValue>0).length)+' referencias +90 · ver detalle':
-      state.data.ageMessage;
+      state.data.ageMessage||'Sin datos para esta selección';
   }
 }
 function renderFlow(){
   if(!state.data||document.body.dataset.area!=='general')return;
   const {moves,meta}=state.data,from=meta.movimientos_desde,to=meta.movimientos_hasta;
   const source=moves.filter(selected);
-  const fabric=M.monthlyMovements(source.filter(r=>r.warehouse==='MT001'),from,to);
-  const supply=M.monthlyMovements(source.filter(r=>r.warehouse==='MT002'),from,to);
   $('overviewFlowNote').textContent='Costos de todas las transacciones del informe vigente · '+from+' a '+to+
     '. Los meses incompletos se marcan con *.';
-  for(const [warehouse,rows,prefix,colors] of [
-    ['MT001',fabric,'Fabric',['#0D6B5E','#1B3A5C']],
-    ['MT002',supply,'Supply',['#36A38E','#4E6F98']]]){
+  for(const [warehouse,prefix,colors] of warehousePanels){
+    const rows=M.monthlyMovements(source.filter(r=>r.warehouse===warehouse),from,to);
     $('overview'+prefix+'FlowRows').innerHTML=rows.map(r=>'<tr><td>'+esc(r.month)+(r.partial?' *':'')+
       '</td><td>'+esc(r.from)+' a '+esc(r.to)+'</td><td class="num">'+money(r.inCost)+
       '</td><td class="num">'+money(r.outCost)+'</td></tr>').join('');
@@ -87,7 +87,7 @@ function sum(rows,key){return rows.reduce((total,r)=>total+Number(r[key]||0),0)}
 function ageGroups(cut){
   if(Array.isArray(cut.age))return cut.age;
   if(cut.cutoff!==state.data?.meta.corte_inventario||!state.data.age.length)return null;
-  return ['EU','TEX'].flatMap(company=>['MT001','MT002'].map(warehouse=>({
+  return ['EU','TEX'].flatMap(company=>warehousePanels.map(([warehouse])=>({
     company,warehouse,value90:sum(state.data.age.filter(r=>r.company===company&&r.warehouse===warehouse),'riskValue'),
     valueUnknown:state.data.age.filter(r=>r.company===company&&r.warehouse===warehouse)
       .reduce((total,r)=>total+Number(r.values[4]||0),0)
@@ -105,16 +105,17 @@ function renderHistory(){
   if(!state.index||!state.data||document.body.dataset.area!=='general')return;
   const cuts=monthCuts();
   const labels=cuts.map(c=>c.cutoff.slice(0,7)+(monthEnd(c.cutoff)?'':' *'));
-  for(const [warehouse,prefix,colors] of [
-    ['MT001','Fabric',['#0D6B5E','#44B2A0']],
-    ['MT002','Supply',['#1B3A5C','#6C91BC']]]){
+  for(const [warehouse,prefix,,colors] of warehousePanels){
     fillMetricOptions(cuts,warehouse,prefix);
     const metric=$('overview'+prefix+'Metric').value,asValue=metric==='value';
-    const values=cuts.map(c=>sum(grouped(c,warehouse,asValue?null:metric),asValue?'value':'physical'));
+    const values=cuts.map(c=>{
+      const rows=grouped(c,warehouse,asValue?null:metric);
+      return warehouse==='MT005'&&!grouped(c,warehouse).length?null:sum(rows,asValue?'value':'physical');
+    });
     $('overview'+prefix+'HistoryHead').textContent=asValue?'Valor · $':'Cantidad · '+metric;
     $('overview'+prefix+'HistoryRows').innerHTML=cuts.map((c,i)=>'<tr><td>'+esc(c.cutoff.slice(0,7))+
       '</td><td>'+esc(c.cutoff)+'</td><td>'+(monthEnd(c.cutoff)?'Último día del mes':'Último corte disponible')+
-      '</td><td class="num">'+(asValue?money(values[i]):num(values[i])+' '+esc(metric))+'</td></tr>').join('');
+      '</td><td class="num">'+(values[i]===null?'—':asValue?money(values[i]):num(values[i])+' '+esc(metric))+'</td></tr>').join('');
     draw('overview'+prefix+'HistoryChart',{type:'bar',data:{labels,datasets:[{
       label:asValue?'Valor de inventario · $':'Existencia física · '+metric,data:values,
       backgroundColor:c=>gradient(c,colors[0],colors[1]),borderRadius:7,maxBarThickness:68
@@ -123,15 +124,15 @@ function renderHistory(){
   $('overviewHistoryNote').textContent='* último corte disponible del mes; no equivale a cierre. '+
     'El valor corresponde a la fecha exacta indicada en la tabla.';
   $('overviewAgeRows').innerHTML=cuts.map(c=>{
-    const age=ageGroups(c),group=warehouse=>age?.filter(r=>selected(r)&&r.warehouse===warehouse)||[];
-    const f=group('MT001'),s=group('MT002');
-    const fv=sum(f,'value90'),sv=sum(s,'value90');
-    const fstock=sum(grouped(c,'MT001'),'value'),sstock=sum(grouped(c,'MT002'),'value');
-    const unknown=age?sum(f.concat(s),'valueUnknown'):null;
-    return '<tr><td>'+esc(c.cutoff.slice(0,7))+' · '+esc(c.cutoff)+'</td>'+
-      '<td class="num">'+(age?money(fv):'—')+'</td><td class="num">'+(age&&fstock?pct(100*fv/fstock):'—')+
-      '</td><td class="num">'+(age?money(sv):'—')+'</td><td class="num">'+
-      (age&&sstock?pct(100*sv/sstock):'—')+'</td><td>'+
+    const age=ageGroups(c),selectedAge=age?.filter(selected)||[];
+    const unknown=sum(selectedAge,'valueUnknown');
+    const cells=warehousePanels.map(([warehouse])=>{
+      const stock=grouped(c,warehouse),value=sum(stock,'value');
+      const aged=sum(selectedAge.filter(r=>r.warehouse===warehouse),'value90');
+      return '<td class="num">'+(age&&stock.length?money(aged):'—')+
+        '</td><td class="num">'+(age&&value?pct(100*aged/value):'—')+'</td>';
+    }).join('');
+    return '<tr><td>'+esc(c.cutoff.slice(0,7))+' · '+esc(c.cutoff)+'</td>'+cells+'<td>'+
       (age?'Sin edad determinada: '+money(unknown):'Edad histórica pendiente de publicación')+'</td></tr>';
   }).join('');
   $('overviewHistoryStatus').textContent=cuts.length+' mes(es) con corte real conservado. '+
@@ -142,7 +143,7 @@ function openAge(warehouse){
   if(!state.data)return;
   const rows=state.data.age.filter(r=>selected(r)&&r.warehouse===warehouse&&
     (r.riskValue>0||Number(r.values[4])>0)).sort((a,b)=>b.riskValue-a.riskValue);
-  $('overviewAgeDetailTitle').textContent=(warehouse==='MT001'?'Telas':'Insumos')+' · saldo estimado +90 días';
+  $('overviewAgeDetailTitle').textContent=M.WAREHOUSES[warehouse]+' · saldo estimado +90 días';
   $('overviewAgeDetailNote').textContent=state.data.age.length?'Corte '+state.data.meta.corte_inventario+
     ' · valor estimado por FIFO. La edad indeterminada se presenta aparte y no se cuenta como +90.':
     'El detalle FIFO del corte '+state.data.meta.corte_inventario+' aún no está disponible: '+state.data.ageMessage;
@@ -168,8 +169,10 @@ async function loadHistory(){
     state.index=index;renderHistory();
   }catch(error){
     if(token!==state.request)return;
-    state.index=null;$('overviewFabricHistoryRows').replaceChildren();$('overviewSupplyHistoryRows').replaceChildren();$('overviewAgeRows').replaceChildren();
-    for(const id of ['overviewFabricHistoryChart','overviewSupplyHistoryChart']){
+    state.index=null;$('overviewAgeRows').replaceChildren();
+    for(const [,prefix] of warehousePanels){
+      $('overview'+prefix+'HistoryRows').replaceChildren();
+      const id='overview'+prefix+'HistoryChart';
       if(state.charts[id]){state.charts[id].destroy();delete state.charts[id]}
     }
     $('overviewHistoryStatus').textContent='Histórico no disponible: '+(error.message||String(error));
@@ -177,10 +180,10 @@ async function loadHistory(){
   }
 }
 function render(data){state.data=data;renderCurrentAge();renderFlow();renderHistory()}
-$('overviewFabricMetric').addEventListener('change',renderHistory);
-$('overviewSupplyMetric').addEventListener('change',renderHistory);
-$('agedFabricCard').addEventListener('click',()=>openAge('MT001'));
-$('agedSupplyCard').addEventListener('click',()=>openAge('MT002'));
+for(const [warehouse,prefix] of warehousePanels){
+  $('overview'+prefix+'Metric').addEventListener('change',renderHistory);
+  $('aged'+prefix+'Card').addEventListener('click',()=>openAge(warehouse));
+}
 $('overviewAgeDetailClose').addEventListener('click',()=>$('overviewAgeDetail').close());
 $('overviewAgeDetail').addEventListener('click',event=>{
   if(event.target===$('overviewAgeDetail'))$('overviewAgeDetail').close();

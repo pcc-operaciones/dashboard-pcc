@@ -110,8 +110,8 @@ function inventoryConsolidated({inv,log,ops}){
    agedValue:inv.ready&&(!agedRows.length||valuedAge.length)?sum(valuedAge,'c3'):null,
    agedStatus:inv.ready?(valuedAge.length<agedRows.length||agedRows.some(r=>r.missingCostUnits>0)?'Valoración parcial · costo faltante':'Costo ERP'):inv.status};
  });
- const logisticsSections=[['MT001','Telas'],['MT002','Insumos']];
- const otherWarehouse=row=>!logisticsSections.some(([code])=>code===row.warehouse);
+
+ const otherWarehouse=row=>!log.warehouses.some(({warehouse})=>warehouse===row.warehouse);
  const additional=log.rows.filter(otherWarehouse);
  const logisticsScope=log.companies.join(' + ')+' · total por empresa'+(log.ready&&log.status!=='ready'?' · último corte validado':'');
  const logisticsGroup=(section,value,ageRows)=>{
@@ -204,7 +204,7 @@ function build(input,filterValue={},deps={},costSelection){
  const movementsReady=logReady&&(input.log?.movementsReady??ready(input.log));
  const logMoves=movementsReady?(input.log.moves||[]).filter(r=>logCompanies.includes(r.company)):[];
  const meta=input.log?.meta||{},ageReady=logReady&&input.log.ageReady;
- const log={status:state(input.log),supported:logSupported,companies:logCompanies,ready:logReady,ageReady,meta,rows:logRows,ageRows:logAge,ageMessage:input.log?.ageMessage||'',error:input.log?.error||'',total:logReady?sum(logRows,'costTotal'):null,aged:ageReady?sum(logAge,'riskValue'):null,unknown:ageReady?logAge.reduce((s,r)=>s+(r.values?.[4]||0),0):null,warehouses:['MT001','MT002'].map(warehouse=>({warehouse,name:warehouse==='MT001'?'Telas':'Insumos',value:logReady?sum(logRows.filter(r=>r.warehouse===warehouse),'costTotal'):null})),byCompany:['EU','TEX'].filter(co=>logCompanies.includes(co)).map(co=>({company:co,value:sum(logRows.filter(r=>r.company===co),'costTotal')})),movements:movementSeries(logMoves,meta.movimientos_desde||'',meta.movimientos_hasta||'','inCost','outCost','date')};
+ const log={status:state(input.log),supported:logSupported,companies:logCompanies,ready:logReady,ageReady,meta,rows:logRows,ageRows:logAge,ageMessage:input.log?.ageMessage||'',error:input.log?.error||'',total:logReady?sum(logRows,'costTotal'):null,aged:ageReady?sum(logAge,'riskValue'):null,unknown:ageReady?logAge.reduce((s,r)=>s+(r.values?.[4]||0),0):null,warehouses:[['MT001','Telas'],['MT002','Insumos'],['MT005','Avíos']].filter(([warehouse])=>warehouse!=='MT005'||logRows.some(r=>r.warehouse===warehouse)).map(([warehouse,name])=>({warehouse,name,value:logReady?sum(logRows.filter(r=>r.warehouse===warehouse),'costTotal'):null})),byCompany:['EU','TEX'].filter(co=>logCompanies.includes(co)).map(co=>({company:co,value:sum(logRows.filter(r=>r.company===co),'costTotal')})),movements:movementSeries(logMoves,meta.movimientos_desde||'',meta.movimientos_hasta||'','inCost','outCost','date')};
  log.movementsReady=movementsReady;
  return {key,year,months,keys,label:key?input.config.mes+' '+year:'Período no configurado',filters,scoped,ops,cos,inv,log,inventory:inventoryConsolidated({inv,log,ops})};
 }

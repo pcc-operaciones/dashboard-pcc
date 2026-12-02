@@ -27,8 +27,9 @@ body[data-area="general"] #mainUnitFilter,body[data-area="general"] .area-quanti
 body[data-area="general"] .general-value{display:flex}
 body[data-area="general"] .summary-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 body[data-area="general"] .area-age{display:none}
-body[data-area="telas"] .overview-only,body[data-area="insumos"] .overview-only,body[data-area="telas"] .overview-age,body[data-area="insumos"] .overview-age{display:none}
-body[data-area="telas"] .supply-metric,body[data-area="insumos"] .fabric-metric{display:none}
+body:not([data-area="general"]) .overview-only,body:not([data-area="general"]) .overview-age{display:none}
+body[data-area="telas"] .supply-metric,body[data-area="insumos"] .fabric-metric,body[data-area="avios"] :is(.fabric-metric,.supply-metric){display:none}
+body[data-area="avios"] .summary-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 body[data-area="telas"] .summary-metrics,body[data-area="insumos"] .summary-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .filter-bar label,.table-tools label{color:var(--muted);font-size:10px;font-weight:700;display:grid;gap:4px}
 select,input[type=search]{background:white;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:6px 9px;font-size:11px;min-width:125px}

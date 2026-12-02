@@ -8,17 +8,18 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="logistica.css?v=1.7">
+<link rel="stylesheet" href="logistica.css?v=1.8">
 </head>
 <body data-area="general">
 <header class="topbar">
-  <div class="tb-left"><div class="tb-icon">▦</div><div><div class="tb-title">Logística · Materiales</div><div class="tb-sub">Espíritu Urbano &amp; Texsion · Telas e insumos</div></div></div>
+  <div class="tb-left"><div class="tb-icon">▦</div><div><div class="tb-title">Logística · Materiales</div><div class="tb-sub">Espíritu Urbano &amp; Texsion · Telas, insumos y avíos</div></div></div>
   <div class="tb-right"><span class="live-pill" id="stateTag">EN CONSTRUCCIÓN</span><span class="date-lbl" id="headerCut">Corte —</span><button class="btn-ref" id="printPage" type="button" title="Guardar la vista actual como PDF">📄 PDF</button><button class="btn-ref" id="refreshBtn" type="button">↻ Actualizar</button></div>
 </header>
 <nav class="area-nav" aria-label="Procesos de Logística">
   <button class="area-btn active" type="button" data-area="general" aria-pressed="true">📊 Resumen de Logística</button>
   <button class="area-btn" type="button" data-area="telas" aria-pressed="false">🧵 Telas · MT001</button>
   <button class="area-btn" type="button" data-area="insumos" aria-pressed="false">▣ Insumos · MT002</button>
+  <button class="area-btn" type="button" data-area="avios" aria-pressed="false">▣ Avíos · MT005</button>
 </nav>
 <nav class="nav" id="detailNav" aria-label="Análisis del subproceso" hidden>
   <button class="nav-btn active" type="button" data-page="resumen">Inventario</button>
@@ -32,8 +33,8 @@
 </nav>
 <div class="filter-bar">
   <label>Empresa<select id="company"><option value="all">EU + TEX</option><option value="EU">EU</option><option value="TEX">TEX</option></select></label>
-  <label class="internal-filter">Tipo de bodega<select id="type"><option value="all">Telas + insumos</option><option value="Telas">Telas · MT001</option><option value="Insumos">Insumos · MT002</option></select></label>
-  <label class="internal-filter">Bodega<select id="warehouse"><option value="all">Todas</option><option value="MT001">MT001 · Telas</option><option value="MT002">MT002 · Insumos</option></select></label>
+  <label class="internal-filter">Tipo de bodega<select id="type"><option value="all">Todas las bodegas</option><option value="Telas">Telas · MT001</option><option value="Insumos">Insumos · MT002</option><option value="Avíos">Avíos · MT005</option></select></label>
+  <label class="internal-filter">Bodega<select id="warehouse"><option value="all">Todas</option><option value="MT001">MT001 · Telas</option><option value="MT002">MT002 · Insumos</option><option value="MT005">MT005 · Avíos</option></select></label>
   <label class="inventory-filter" id="mainUnitFilter">Unidad<select id="unit"></select></label>
   <button class="clear-btn" id="clearFilters" type="button">✕ Limpiar</button>
 </div>
@@ -50,8 +51,10 @@
       <div class="hero-card c-amber area-quantity"><div class="hero-icon amber">◫</div><div><small>Comprometido</small><strong id="committed">—</strong><span id="available">—</span></div></div>
       <div class="hero-card c-teal general-value"><div class="hero-icon teal">🧵</div><div><small>Valor · telas</small><strong id="valueFabric">—</strong><span>MT001 · EU + TEX según selección</span></div></div>
       <div class="hero-card c-green general-value"><div class="hero-icon green">▣</div><div><small>Valor · insumos</small><strong id="valueSupply">—</strong><span>MT002 · EU + TEX según selección</span></div></div>
+      <div class="hero-card c-green general-value"><div class="hero-icon green">▣</div><div><small>Valor · avíos</small><strong id="valueTrims">—</strong><span>MT005 · EU + TEX según selección</span></div></div>
       <button class="hero-card c-red overview-age" id="agedFabricCard" type="button" aria-haspopup="dialog" aria-controls="overviewAgeDetail"><div class="hero-icon red">⌛</div><div><small>Telas · valor +90 días</small><strong id="agedFabricValue">—</strong><span id="agedFabricNote">Ver referencias y valor estimado</span></div></button>
       <button class="hero-card c-red overview-age" id="agedSupplyCard" type="button" aria-haspopup="dialog" aria-controls="overviewAgeDetail"><div class="hero-icon red">⌛</div><div><small>Insumos · valor +90 días</small><strong id="agedSupplyValue">—</strong><span id="agedSupplyNote">Ver referencias y valor estimado</span></div></button>
+      <button class="hero-card c-red overview-age" id="agedTrimsCard" type="button" aria-haspopup="dialog" aria-controls="overviewAgeDetail"><div class="hero-icon red">⌛</div><div><small>Avíos · valor +90 días</small><strong id="agedTrimsValue">—</strong><span id="agedTrimsNote">Ver referencias y valor estimado</span></div></button>
     </div>
     <div class="metric-grid summary-metrics">
       <div class="metric-card teal fabric-metric"><small>Días inventario · telas</small><strong id="daysFabric">—</strong><span id="daysFabricSub">MT001 · unidad MT · meta 45 días</span></div>
@@ -65,20 +68,23 @@
     <div class="chart-grid">
       <section class="chart-card"><div class="cc-hdr"><div><h2>Existencia y compromiso · telas</h2><p>MT001 · cantidad física o valor de existencias según SIESA</p></div><label class="chart-unit" id="fabricUnitLabel">Unidad<select id="fabricUnit"></select></label></div><div class="movement-chart-mode" role="group" aria-label="Ver existencias de telas"><button id="fabricQuantityMode" type="button" class="active" aria-pressed="true">Cantidad</button><button id="fabricValueMode" type="button" aria-pressed="false">Valor $</button></div><p class="commitment-summary" id="fabricSummary"></p><div class="chart-wrap"><canvas id="chartFabric" aria-label="Existencias de telas por empresa"></canvas></div></section>
       <section class="chart-card"><div class="cc-hdr"><div><h2>Existencia y compromiso · insumos</h2><p>MT002 · cantidad física o valor de existencias según SIESA</p></div><label class="chart-unit" id="supplyUnitLabel">Unidad<select id="supplyUnit"></select></label></div><div class="movement-chart-mode" role="group" aria-label="Ver existencias de insumos"><button id="supplyQuantityMode" type="button" class="active" aria-pressed="true">Cantidad</button><button id="supplyValueMode" type="button" aria-pressed="false">Valor $</button></div><p class="commitment-summary" id="supplySummary"></p><div class="chart-wrap"><canvas id="chartSupply" aria-label="Existencias de insumos por empresa"></canvas></div></section>
+      <section class="chart-card"><div class="cc-hdr"><div><h2>Existencia y compromiso · avíos</h2><p>MT005 · cantidad física o valor de existencias según SIESA</p></div><label class="chart-unit" id="trimsUnitLabel">Unidad<select id="trimsUnit"></select></label></div><div class="movement-chart-mode" role="group" aria-label="Ver existencias de avíos"><button id="trimsQuantityMode" type="button" class="active" aria-pressed="true">Cantidad</button><button id="trimsValueMode" type="button" aria-pressed="false">Valor $</button></div><p class="commitment-summary" id="trimsSummary"></p><div class="chart-wrap"><canvas id="chartTrims" aria-label="Existencias de avíos por empresa"></canvas></div></section>
     </div>
     <div class="overview-only">
       <div class="overview-section-title"><h2>Entradas frente a salidas mensuales</h2><p id="overviewFlowNote">Costos de movimientos SIESA por tipo de material.</p></div>
       <div class="overview-duo">
         <section class="chart-card overview-panel overview-fabric"><div class="cc-hdr"><div><h2>Telas · entradas y salidas · $</h2><p>MT001 · costos de movimientos registrados en SIESA.</p></div></div><div class="chart-wrap"><canvas id="overviewFabricFlowChart" aria-label="Costos mensuales de entradas y salidas de telas"></canvas></div><div class="scroll"><table><thead><tr><th>Mes</th><th>Fechas observadas</th><th class="num">Entradas · $</th><th class="num">Salidas · $</th></tr></thead><tbody id="overviewFabricFlowRows"></tbody></table></div></section>
         <section class="chart-card overview-panel overview-supply"><div class="cc-hdr"><div><h2>Insumos · entradas y salidas · $</h2><p>MT002 · costos de movimientos registrados en SIESA.</p></div></div><div class="chart-wrap"><canvas id="overviewSupplyFlowChart" aria-label="Costos mensuales de entradas y salidas de insumos"></canvas></div><div class="scroll"><table><thead><tr><th>Mes</th><th>Fechas observadas</th><th class="num">Entradas · $</th><th class="num">Salidas · $</th></tr></thead><tbody id="overviewSupplyFlowRows"></tbody></table></div></section>
+        <section class="chart-card overview-panel overview-trims"><div class="cc-hdr"><div><h2>Avíos · entradas y salidas · $</h2><p>MT005 · costos de movimientos registrados en SIESA.</p></div></div><div class="chart-wrap"><canvas id="overviewTrimsFlowChart" aria-label="Costos mensuales de entradas y salidas de avíos"></canvas></div><div class="scroll"><table><thead><tr><th>Mes</th><th>Fechas observadas</th><th class="num">Entradas · $</th><th class="num">Salidas · $</th></tr></thead><tbody id="overviewTrimsFlowRows"></tbody></table></div></section>
       </div>
       <div class="overview-section-title"><h2>Existencia mensual por corte real</h2><p id="overviewHistoryNote">Se muestra el último corte disponible de cada mes y su fecha exacta.</p></div>
       <div class="banner loading overview-history-status" id="overviewHistoryStatus" role="status">Consultando cortes conservados…</div>
       <div class="overview-duo">
         <section class="chart-card overview-panel overview-fabric"><div class="cc-hdr"><div><h2>Telas · existencia mensual</h2><p>MT001 · último corte disponible de cada mes.</p></div><label class="chart-unit">Ver<select id="overviewFabricMetric"><option value="value">Valor de inventario · $</option></select></label></div><div class="chart-wrap"><canvas id="overviewFabricHistoryChart" aria-label="Existencia mensual de telas por corte real"></canvas></div><div class="scroll"><table><thead><tr><th>Mes</th><th>Corte real</th><th>Estado</th><th class="num" id="overviewFabricHistoryHead">Valor · $</th></tr></thead><tbody id="overviewFabricHistoryRows"></tbody></table></div></section>
         <section class="chart-card overview-panel overview-supply"><div class="cc-hdr"><div><h2>Insumos · existencia mensual</h2><p>MT002 · último corte disponible de cada mes.</p></div><label class="chart-unit">Ver<select id="overviewSupplyMetric"><option value="value">Valor de inventario · $</option></select></label></div><div class="chart-wrap"><canvas id="overviewSupplyHistoryChart" aria-label="Existencia mensual de insumos por corte real"></canvas></div><div class="scroll"><table><thead><tr><th>Mes</th><th>Corte real</th><th>Estado</th><th class="num" id="overviewSupplyHistoryHead">Valor · $</th></tr></thead><tbody id="overviewSupplyHistoryRows"></tbody></table></div></section>
+        <section class="chart-card overview-panel overview-trims"><div class="cc-hdr"><div><h2>Avíos · existencia mensual</h2><p>MT005 · último corte disponible de cada mes.</p></div><label class="chart-unit">Ver<select id="overviewTrimsMetric"><option value="value">Valor de inventario · $</option></select></label></div><div class="chart-wrap"><canvas id="overviewTrimsHistoryChart" aria-label="Existencia mensual de avíos por corte real"></canvas></div><div class="scroll"><table><thead><tr><th>Mes</th><th>Corte real</th><th>Estado</th><th class="num" id="overviewTrimsHistoryHead">Valor · $</th></tr></thead><tbody id="overviewTrimsHistoryRows"></tbody></table></div></section>
       </div>
-      <section class="chart-card overview-panel"><div class="cc-hdr"><div><h2>Saldo estimado con más de 90 días por corte</h2><p>Valor +90 días bajo FIFO estimado ÷ valor de inventario del grupo. La edad indeterminada queda fuera del numerador.</p></div></div><div class="scroll"><table><thead><tr><th>Mes · corte</th><th class="num">Telas +90 · $</th><th class="num">% telas</th><th class="num">Insumos +90 · $</th><th class="num">% insumos</th><th>Calidad de edad</th></tr></thead><tbody id="overviewAgeRows"></tbody></table></div></section>
+      <section class="chart-card overview-panel"><div class="cc-hdr"><div><h2>Saldo estimado con más de 90 días por corte</h2><p>Valor +90 días bajo FIFO estimado ÷ valor de inventario del grupo. La edad indeterminada queda fuera del numerador.</p></div></div><div class="scroll"><table><thead><tr><th>Mes · corte</th><th class="num">Telas +90 · $</th><th class="num">% telas</th><th class="num">Insumos +90 · $</th><th class="num">% insumos</th><th class="num">Avíos +90 · $</th><th class="num">% avíos</th><th>Calidad de edad</th></tr></thead><tbody id="overviewAgeRows"></tbody></table></div></section>
     </div>
     <div class="table-grid area-detail">
       <section class="chart-card"><div class="cc-hdr"><div><h2>Existencias por bodega</h2><p>No se mezclan cantidades de distintas unidades.</p></div></div><div class="scroll"><table id="warehousesTable"><thead><tr><th>Empresa</th><th>Bodega</th><th class="num">Posiciones</th><th class="num">Valor</th><th class="num">Físico</th><th class="num">Comprometido</th><th class="num">Disponible</th></tr></thead><tbody id="warehouses"></tbody></table></div></section>
@@ -118,7 +124,7 @@
   <section class="page" id="page-rotacion">
     <div class="section-heading"><div><h1 id="rotationTitle">Rotación de telas e inventario en días</h1><p id="coverageCaption">Existencia física ÷ consumo neto diario de producción. No mide antigüedad del material.</p></div></div>
     <div class="coverage-note">Referencia: 45 días para telas e insumos, con banda de ±10 % (40,5 a 49,5 días). Cálculo provisional con CPN salidas menos DCN entradas del período exportado hasta el corte. Una devolución puede corresponder a un consumo anterior.</div>
-    <div class="hist-controls"><label>Bodega para indicadores<select id="rotWarehouse"><option value="MT001">Telas · MT001</option><option value="MT002">Insumos · MT002</option></select></label><label>Unidad<select id="rotUnit"></select></label></div>
+    <div class="hist-controls"><label>Bodega para indicadores<select id="rotWarehouse"><option value="MT001">Telas · MT001</option><option value="MT002">Insumos · MT002</option><option value="MT005">Avíos · MT005</option></select></label><label>Unidad<select id="rotUnit"></select></label></div>
     <span class="sec-header">Indicadores del período</span>
     <div class="metric-grid rotation-metrics">
       <div class="metric-card teal"><small>Días de inventario</small><strong id="rotDays">—</strong><span id="rotDaysSub">Meta 45 días</span></div>
@@ -197,5 +203,5 @@
     </div>
   </section>
 </main>
-<script src="logistica-model.js?v=0.9"></script><script src="logistica-grid.js?v=0.2"></script><script src="logistica-compras-model.js?v=1.2"></script><script src="inventory-loader.js"></script><script src="logistica.js?v=1.9"></script><script src="logistica-compras.js?v=1.3"></script><script src="logistica-history.js?v=0.5"></script><script src="logistica-overview.js?v=0.3"></script><script src="logistica-tables.js?v=0.1"></script>
+<script src="logistica-model.js?v=1.0"></script><script src="logistica-grid.js?v=0.2"></script><script src="logistica-compras-model.js?v=1.2"></script><script src="inventory-loader.js"></script><script src="logistica.js?v=2.0"></script><script src="logistica-compras.js?v=1.3"></script><script src="logistica-history.js?v=0.6"></script><script src="logistica-overview.js?v=0.4"></script><script src="logistica-tables.js?v=0.1"></script>
 </body></html>

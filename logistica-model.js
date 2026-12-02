@@ -4,8 +4,8 @@
   if(root)root.PccLogisticsModel=api;
 })(typeof window!=='undefined'?window:globalThis,function(){
   'use strict';
-  const TYPES={CPN:'Consumo de producción',EAC:'Entrada por compras',DCN:'Devolución de consumos de producción',RM:'Remisión de salida',DCP:'Devolución en compras',AIC:'Ajuste de inventarios cíclico',EIV:'Entradas de inventario directas',ENS:'Procesos de ensamble'};
-  const WAREHOUSES={MT001:'Telas',MT002:'Insumos'};
+  const TYPES={CPN:'Consumo de producción',EAC:'Entrada por compras',DCN:'Devolución de consumos de producción',RM:'Remisión de salida',DCP:'Devolución en compras',AIC:'Ajuste de inventarios cíclico',EIV:'Entradas de inventario directas',ENS:'Procesos de ensamble',TRI:'Movimiento TRI'};
+  const WAREHOUSES={MT001:'Telas',MT002:'Insumos',MT005:'Avíos'};
   const number=v=>Number.isFinite(Number(v))?Number(v):0;
   const materialType=warehouse=>WAREHOUSES[warehouse]||'Sin clasificar';
   const key=r=>[r.company,r.warehouse,r.ref,r.unit].join('\u001f');
