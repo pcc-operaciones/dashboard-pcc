@@ -21,8 +21,8 @@
 <script src="cost-model.js?v=1.4"></script>
 <script src="wip-cost-groups.js?v=2"></script>
 <script src="operations-history-model.js?v=2"></script>
-<script src="operations-history.js?v=2"></script>
-<link rel="stylesheet" href="operations-history.css?v=2">
+<script src="operations-history.js?v=3"></script>
+<link rel="stylesheet" href="operations-history.css?v=3">
 <script src="atlas-model.js?v=1.9"></script>
 <script src="inventory-cost-model.js?v=3"></script>
 <link rel="stylesheet" href="inventory-cost.css?v=3">
@@ -1200,14 +1200,13 @@ th.wf-activo .wf-ico{opacity:1;color:#1D4ED8;}
     </header>
     <p id="ops-history-status" role="status"></p>
     <p id="ops-history-empty" hidden></p>
-    <div class="ops-history-close">
-      <button type="button" id="ops-history-prepare" hidden>Preparar cierre del mes</button>
-      <p id="ops-history-capture-status" role="status"></p>
-      <div id="ops-history-snapshot" hidden>
-        <label for="ops-history-payload">Copiar al panel Carga WIP → Registrar cierre de Operaciones, después de confirmar las cifras finales.</label>
-        <textarea id="ops-history-payload" readonly rows="2"></textarea>
+    <section class="ops-history-summary" id="ops-history-summary" aria-labelledby="ops-history-period" hidden>
+      <div class="ops-history-head">
+        <h2 id="ops-history-period"></h2>
+        <label class="ops-history-filter">Mes <select id="ops-history-month"></select></label>
       </div>
-    </div>
+      <dl class="ops-history-cards" id="ops-history-cards"></dl>
+    </section>
     <div class="ops-history-scroll" id="ops-history-table" role="region" aria-label="Tabla de cierres mensuales" tabindex="0" hidden>
       <table>
         <caption id="ops-history-caption" class="ops-history-visually-hidden"></caption>
@@ -2280,27 +2279,7 @@ async function fetchSheet(sid, sheet, range, {unformatted=false, track=true, ...
 }
 
 function loadOpsHistory(force=false) {
-  return window.PccOpsHistory.load((sheet, range) => fetchSheet(KPI_ID, sheet, range, {unformatted:true, track:false}), window._pccConfig, collectOpsClose, force);
-}
-
-async function collectOpsClose(cutoff) {
-  const model = window.PccOpsHistoryModel;
-  const config = window._pccConfig;
-  if (model.eligibleCutoff(config) !== cutoff) throw new Error('El período configurado debe ser el último mes terminado.');
-  const {items} = PccData.tasks(CFG, config);
-  const modules = [];
-  for (const {pk, mk} of items) {
-    const source = CFG[pk];
-    try {
-      const rows = await fetchSheet(source.id, source.mods[mk], 'A1:AF90', {track:false});
-      modules.push({pk, daily:parseDailyWithMap(rows).daily});
-    } catch (error) {
-      console.warn('Fuente del cierre:', pk, mk, error.message);
-    }
-  }
-  const quality = await fetchSheet(KPI_ID, 'CALIDAD_BD', 'A:N', {unformatted:true, track:false});
-  if (window._pccConfig !== config || model.eligibleCutoff(config) !== cutoff) throw new Error('El período cambió durante la consulta.');
-  return model.snapshot(cutoff, modules, items.length, model.qualityForMonth(quality, cutoff.slice(0, 7)), PccData.ops);
+  return window.PccOpsHistory.load((sheet, range) => fetchSheet(KPI_ID, sheet, range, {unformatted:true, track:false}), force);
 }
 
 // ═══════════════════════════════════════════════════

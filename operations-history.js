@@ -11,29 +11,62 @@
   let pending;
   let loaded = false;
 
+  const monthLabel = key => month.format(new Date(`${key}-01T12:00:00Z`));
+
+  function metrics(row) {
+    const wip = row.wip;
+    return [
+      ['Eficiencia', format(percent, row.efficiency), `${row.loaded} de ${row.expected} módulos con actividad`],
+      ['Rentabilidad', format(percent, row.profitability)],
+      ['Cumplimiento', format(percent, row.compliance)],
+      ['No conforme', row.units > 0 ? format(percent, row.nonconforming / row.units) : '—',
+        row.units > 0 ? `${quantity.format(row.nonconforming)} de ${quantity.format(row.units)} unidades` : 'Sin registros de calidad'],
+      ['Unidades WIP', format(quantity, wip?.units), wip ? '' : 'Sin corte WIP del mes'],
+      ['Valor WIP conocido', format(currency, wip?.value), wip ? `${quantity.format(wip.matched)} de ${quantity.format(wip.active)} OP con costo` : 'Sin corte WIP del mes'],
+    ];
+  }
+
+  function renderCards(visible) {
+    get('summary').hidden = !visible.length;
+    if (!visible.length) return;
+    const select = get('month');
+    const selected = select.value;
+    select.replaceChildren(...visible.map(row => new Option(monthLabel(row.key), row.key)));
+    const row = visible.find(item => item.key === selected) || visible[0];
+    select.value = row.key;
+    get('period').textContent = `Resultados de ${monthLabel(row.key)}`;
+    get('cards').replaceChildren(...metrics(row).map(([label, value, note]) => {
+      const card = document.createElement('div');
+      const title = document.createElement('dt');
+      const amount = document.createElement('dd');
+      title.textContent = label;
+      amount.textContent = value;
+      card.append(title, amount);
+      if (note) {
+        const caption = document.createElement('small');
+        caption.textContent = note;
+        amount.append(caption);
+      }
+      return card;
+    }));
+  }
+
   function render() {
     const year = get('year').value;
     const visible = rows.filter(row => !year || row.key.startsWith(year));
     get('caption').textContent = year ? `Indicadores mensuales de ${year}` : 'Indicadores mensuales de Operaciones';
     get('empty').hidden = visible.length > 0;
-    get('empty').textContent = rows.length ? 'No hay cierres registrados para este año.' : 'Primer cierre previsto para el 30 de noviembre de 2026. Pendiente de registro.';
+    get('empty').textContent = rows.length ? 'No hay cierres registrados para este año.' : 'Todavía no hay cierres automáticos publicados.';
     get('table').hidden = visible.length === 0;
+    renderCards(visible);
+    get('month').onchange = () => renderCards(visible);
     get('body').replaceChildren(...visible.map(row => {
       const tr = document.createElement('tr');
       const th = document.createElement('th');
       th.scope = 'row';
-      th.textContent = month.format(new Date(`${row.key}-01T12:00:00Z`));
+      th.textContent = monthLabel(row.key);
       tr.append(th);
-      const wip = row.wip;
-      const metrics = [
-        [format(percent, row.efficiency), `${row.loaded} de ${row.expected} módulos con actividad`],
-        [format(percent, row.profitability)], [format(percent, row.compliance)],
-        [row.units > 0 ? format(percent, row.nonconforming / row.units) : '—',
-          row.units > 0 ? `${quantity.format(row.nonconforming)} de ${quantity.format(row.units)} uds.` : ''],
-        [format(quantity, wip?.units)],
-        [format(currency, wip?.value), wip ? `${quantity.format(wip.matched)} de ${quantity.format(wip.active)} OP con costo` : 'Sin corte'],
-      ];
-      for (const [value, note] of metrics) {
+      for (const [, value, note] of metrics(row)) {
         const cell = tr.insertCell();
         cell.textContent = value;
         if (note) {
@@ -46,19 +79,13 @@
     }));
   }
 
-  async function load(read, config, collect, force = false) {
+  async function load(read, force = false) {
     if (pending) return pending;
+    if (loaded && !force) return;
     const sources = [
       ['Operaciones', 'OPS_CIERRES', 'A:H', model.readOps],
       ['WIP', 'OPS_WIP_CIERRES', 'A:E', model.readWip],
     ];
-    const cutoff = model.eligibleCutoff(config);
-    const button = get('prepare');
-    if (loaded && !force) {
-      button.hidden = !cutoff || rows.some(row => row.cutoff === cutoff);
-      return;
-    }
-    button.hidden = true;
     get('status').textContent = 'Consultando los cierres registrados…';
     get('panel').setAttribute('aria-busy', 'true');
     pending = Promise.allSettled(sources.map(async ([, sheet, range, parse]) => {
@@ -80,30 +107,7 @@
       const messages = [];
       if (unavailable.length) messages.push(`Fuentes no disponibles: ${unavailable.join(', ')}.`);
       get('status').textContent = messages.join(' ');
-      loaded = unavailable.length === 0;
-      button.hidden = !cutoff || unavailable.includes('Operaciones') || data[0].has(cutoff.slice(0, 7));
-      if (button.hidden) {
-        get('snapshot').hidden = true;
-        get('capture-status').textContent = '';
-      }
-      button.onclick = async () => {
-        const output = get('snapshot');
-        const status = get('capture-status');
-        output.hidden = true;
-        button.disabled = true;
-        status.textContent = `Preparando el cierre del ${cutoff}…`;
-        try {
-          const result = await collect(cutoff);
-          const [,,,, units,, active, expected] = result;
-          get('payload').value = JSON.stringify(result);
-          output.hidden = false;
-          status.textContent = `Cierre preparado con actividad en ${active} de ${expected} módulos.${units == null ? ' Calidad sin datos válidos del período.' : ''}`;
-        } catch (error) {
-          status.textContent = error.message;
-        } finally {
-          button.disabled = false;
-        }
-      };
+      loaded = unavailable.length === 0 && rows.length > 0;
       render();
     }).finally(() => {
       get('panel').removeAttribute('aria-busy');

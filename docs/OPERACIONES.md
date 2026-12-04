@@ -39,12 +39,12 @@ git diff --check
 
 El primer corte es el **30 de noviembre de 2026**. La pestaña muestra una fila por cierre registrado. Eficiencia, rentabilidad y cumplimiento se calculan desde los módulos diarios del período, con las fórmulas del tablero. No conforme usa las OP con fin de Presentación en ese mes. La cobertura de módulos queda guardada con los indicadores. WIP incorpora solamente las unidades y costos archivados para esa misma fecha.
 
-### Registrar el cierre mensual
+### Cierre automático y panel
 
-1. El tablero con Históricos ya está publicado. El 24 de noviembre de 2026 se instalaron [CostosWip.gs](../apps-script/production-wip/CostosWip.gs), como bloque al final de `Código.gs`, y [PanelCargaWip.gs](../apps-script/production-wip/PanelCargaWip.gs) en `SyncExcel`. Se verificó el formulario de registro en el libro de producción.
-2. Con las hojas de módulos y calidad definitivas, mantener el mes que se va a cerrar en `config.json`. Para noviembre, preparar el cierre a partir del 1 de diciembre en hora Colombia, antes de cambiar la configuración a diciembre.
-3. En **Operaciones → Históricos → Preparar cierre del mes**, revisar la cobertura y copiar el cierre generado. En `KPI PCC MENSUAL`, abrir **Carga WIP → Abrir panel de carga → Registrar cierre de Operaciones**, pegar el cierre y registrarlo. El proceso crea `OPS_CIERRES` al guardar la primera fila y conserva los cortes ya registrados.
-4. Procesar los cuatro Excel WIP del mismo fin de mes en el panel de carga. Al actualizar el tablero, verificar que Históricos muestre la fila y su cobertura WIP. Si el paquete aún está pendiente, la fila muestra los indicadores de Operaciones y deja WIP sin corte. [Cierres WIP](COSTOS-WIP-PRODUCCION.md#cierres-mensuales)
+- **Operaciones → Históricos** muestra tarjetas del mes seleccionado y la tabla comparativa de cierres. `OPS_CIERRES` es el registro que alimenta el panel.
+- `SyncExcel` guarda el mapa de fuentes del período y, durante la ejecución diaria de `calcularKPIs`, archiva el último mes terminado en hora Colombia si aún no tiene fila. El cálculo usa los mismos indicadores del tablero. Quedan visibles los módulos que aportaron actividad. Al cambiar de mes, se excluyen las hojas compartidas simultáneamente con la configuración nueva, ya que la lectura no puede atribuir sus filas al mes anterior.
+- El archivo WIP se incorpora cuando se procesa el paquete de cuatro Excel del mismo fin de mes. Si todavía falta ese paquete, el panel muestra **Sin corte WIP del mes**. [Cierres WIP](COSTOS-WIP-PRODUCCION.md#cierres-mensuales)
+- Para actualizar el código de cierre, generar el archivo con `node scripts/build-ops-close.cjs ruta-de-salida.gs` y sustituir `CierreOperaciones.gs` en `SyncExcel`. El archivo generado comparte la selección de módulos y el analizador de la vista de Operaciones. Conservar la llamada a `cerrarOperacionesAutomaticamente()` en `calcularKPIs` y su activador diario existente.
 
 ## Pendientes documentados
 
