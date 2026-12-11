@@ -21,6 +21,7 @@
 <script src="cost-model.js?v=1.4"></script>
 <script src="wip-cost-groups.js?v=2"></script>
 <script src="operations-history-model.js?v=4"></script>
+<script src="operations-source-registry.js?v=1"></script>
 <script src="operations-history.js?v=5"></script>
 <link rel="stylesheet" href="operations-history.css?v=3">
 <script src="atlas-model.js?v=1.9"></script>
@@ -3444,14 +3445,39 @@ function renderDiag() {
 }
 
 
+async function cargarRegistroOperaciones(base) {
+  try {
+    const rows = await readOpsCloseSheet(PccOpsSourceRegistry.sheet,'A:C');
+    PccData.note('ops-registro',null);
+    return PccOpsSourceRegistry.apply(base,rows);
+  } catch(error) {
+    if (!(error.status===400 && /Unable to parse range|SOURCE_UNAVAILABLE/i.test(error.message + ' ' + error.code))) {
+      PccData.note('ops-registro','No se pudo actualizar el registro mensual de Operaciones.');
+    }
+    return window._pccConfig?.registroOperaciones ? window._pccConfig : base;
+  }
+}
+
+function aplicarFuentesRegistradasOperaciones(config) {
+  if (!config.fuentesOperaciones) return;
+  const groups = {};
+  for (const {pk,mk,id,sheet,nombre} of config.fuentesOperaciones) {
+    if (!groups[pk]) groups[pk] = {id,mods:{}};
+    groups[pk].mods[mk] = sheet;
+    MOD_NOMBRES[pk+'|'+mk] = nombre;
+  }
+  Object.assign(CFG,groups);
+}
+
 (async function init(){
   g('dateLbl').textContent=new Date().toLocaleDateString('es-CO',{day:'2-digit',month:'short',year:'numeric'});
 
-  // ── Cargar config.json desde GitHub (fuente única de verdad) ──
+  // La configuración del tablero se complementa con el registro mensual de Operaciones.
   try {
     const res = await fetch('./config.json?v=' + Date.now());
     if (res.ok) {
-      const remote = await res.json();
+      window._pccBaseConfig = await res.json();
+      const remote = await cargarRegistroOperaciones(window._pccBaseConfig);
       if(!remote.ids || !remote.mes || !remote.año) throw new Error('Configuración incompleta');
       window._pccConfig=remote;
       PccFresh.configure(remote.vigencia);
@@ -3504,6 +3530,7 @@ function renderDiag() {
       }
     }
     if(!res.ok) throw new Error('No se pudo leer la configuración');
+    aplicarFuentesRegistradasOperaciones(window._pccConfig);
   } catch(e) {
     console.warn('config.json no disponible:', e.message);
     PccData.note('config', 'Operaciones detenido: configuración no válida. No se usarán archivos de otro período.');
@@ -6172,6 +6199,18 @@ async function doUpdate() {
   const btn = g('btnRef');
   if(btn){btn.disabled=true;btn.textContent='↻ Actualizando';}
   try {
+    if ((_gerenciaActiva==='gg'||_gerenciaActiva==='ops') && window._pccBaseConfig) {
+      const current = await cargarRegistroOperaciones(window._pccBaseConfig);
+      if (current.registroOperaciones) {
+        window._pccConfig = current;
+        aplicarFuentesRegistradasOperaciones(current);
+        PccFresh.setContext('ops',current.mes+' '+current.año+' · período registrado en Google Sheets');
+        try {
+          const saved = cargarConfigGuardada() || {};
+          localStorage.setItem(STORE_KEY,JSON.stringify({...saved,mes:current.mes,año:current.año}));
+        } catch(error) { console.warn('No se pudo guardar el período activo:',error.message); }
+      }
+    }
     if(_gerenciaActiva==='gg'){
       await Promise.allSettled([loadAll(),loadAlertas(),loadWip(),loadCalidad(),loadCostos(),g('iframe-inventario')?.contentWindow?.cargarTodo?.(),g('iframe-logistica')?.contentWindow?.refresh?.()]);
       window.PccExecutive?.refresh();
