@@ -21,7 +21,7 @@
 <script src="cost-model.js?v=1.4"></script>
 <script src="wip-cost-groups.js?v=2"></script>
 <script src="operations-history-model.js?v=4"></script>
-<script src="operations-source-registry.js?v=1"></script>
+<script src="operations-source-registry.js?v=2"></script>
 <script src="operations-history.js?v=5"></script>
 <link rel="stylesheet" href="operations-history.css?v=3">
 <script src="atlas-model.js?v=1.9"></script>
@@ -483,6 +483,7 @@ th.wf-activo .wf-ico{opacity:1;color:#1D4ED8;}
 <div class="page" id="page-modulos">
   <div class="frow">
     <span class="flbl">Planta:</span>
+    <span id="filtrosPlantasOps" style="display:contents">
     <button class="tbtn active" onclick="filtMod('todos',this)">Todos</button>
     <button class="tbtn" onclick="filtMod('TEX',this)">TEXSION</button>
     <button class="tbtn" onclick="filtMod('EU',this)">EU Línea</button>
@@ -492,6 +493,7 @@ th.wf-activo .wf-ico{opacity:1;color:#1D4ED8;}
     <button class="tbtn" onclick="filtMod('PRES',this)">Pres. TEX</button>
     <button class="tbtn" onclick="filtMod('PREU',this)">Pres. EU</button>
     <button class="tbtn" onclick="filtMod('PREU2',this)">Pres. EU2</button>
+    </span>
     <span class="flbl" style="margin-left:6px">Ordenar:</span>
     <select id="sortMod" onchange="renderMods()">
       <option value="ef">Eficiencia</option><option value="cumpl">Cumplimiento</option>
@@ -2618,6 +2620,13 @@ function renderArea(){
     { id:'preu2',       label:'Pres. EU2 Línea',  icon:'📦', color:'#0E5A7A', pks:['PREU2'], metaEf:.80 },
   ];
 
+  if (window._pccConfig?.registroOperaciones) {
+    const standardPlants = new Set(['SERV',...CATS.flatMap(cat => cat.pks)]);
+    for (const pk of new Set(mods.map(m => m.pk))) {
+      if (!standardPlants.has(pk)) CATS.push(categoriaPlantaRegistrada(pk));
+    }
+  }
+
   // Datos agregados diarios para sparklines globales — SERV excluido de eficiencia
   const dailyGlobal = {}, dailyGlobalEf = {};
   mods.forEach(m => (m.daily||[]).forEach(d => {
@@ -3461,12 +3470,25 @@ async function cargarRegistroOperaciones(base) {
 function aplicarFuentesRegistradasOperaciones(config) {
   if (!config.fuentesOperaciones) return;
   const groups = {};
-  for (const {pk,mk,id,sheet,nombre} of config.fuentesOperaciones) {
+  for (const {pk,mk,id,sheet,nombre,nombrePlanta} of config.fuentesOperaciones) {
     if (!groups[pk]) groups[pk] = {id,mods:{}};
     groups[pk].mods[mk] = sheet;
     MOD_NOMBRES[pk+'|'+mk] = nombre;
+    if (nombrePlanta) TLBL[pk] = nombrePlanta;
   }
   Object.assign(CFG,groups);
+  const filters = g('filtrosPlantasOps');
+  if (filters) {
+    if (modFilt !== 'todos' && !Object.hasOwn(groups,modFilt)) modFilt = 'todos';
+    filters.replaceChildren(...['todos',...Object.keys(groups)].map(pk => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'tbtn'+(pk===modFilt?' active':'');
+      button.textContent = pk==='todos'?'Todos':TLBL[pk]||pk;
+      button.addEventListener('click',()=>filtMod(pk,button));
+      return button;
+    }));
+  }
 }
 
 (async function init(){
@@ -3819,6 +3841,10 @@ function renderKanbanLT() {
 // ═══════════════════════════════════════════════════
 let _mdChart = null;
 
+function categoriaPlantaRegistrada(pk) {
+  return {id:'planta-'+pk,label:TLBL[pk]||pk,color:'#6B7A8D',pks:[pk],metaEf:.75};
+}
+
 function openModal(catId) {
   const CATS_MAP = {
     corte:       { label:'✂ Corte',          color:'#1E7A40', pks:['CORTE'], metaEf:.82 },
@@ -3830,7 +3856,9 @@ function openModal(catId) {
     preu:        { label:'📦 Pres. EU',        color:'#1B6A8C', pks:['PREU'], metaEf:.80 },
     preu2:       { label:'📦 Pres. EU2 Línea', color:'#0E5A7A', pks:['PREU2'], metaEf:.80 },
   };
-  const cat = CATS_MAP[catId]; if(!cat) return;
+  const pk = catId.startsWith('planta-') ? catId.slice(7) : '';
+  const cat = CATS_MAP[catId] || (pk && window._pccConfig?.ids?.[pk] ? categoriaPlantaRegistrada(pk) : null);
+  if(!cat) return;
   const mods = allM().filter(m => cat.pks.includes(m.pk));
   if(!mods.length) return;
 

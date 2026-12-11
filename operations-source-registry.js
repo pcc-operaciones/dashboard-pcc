@@ -18,9 +18,9 @@
       if (!period && !json) continue;
       if (!validPeriod(period)) throw new Error('Período inválido en el registro de Operaciones.');
       const config = JSON.parse(json);
-      if (config.periodo !== period || !Array.isArray(config.fuentes) || !config.fuentes.length ||
+      if (config?.periodo !== period || !Array.isArray(config.fuentes) || (!config.fuentes.length && config.sinFuentes !== true) ||
           !config.fuentes.every(f => f && validKey(f.pk) && validKey(f.mk) && bookId(f.id) === f.id &&
-            !!f.id && safeLabel(f.sheet) && safeLabel(f.nombre))) {
+            !!f.id && safeLabel(f.sheet) && safeLabel(f.nombre) && (f.nombrePlanta == null || safeLabel(f.nombrePlanta)))) {
         throw new Error('Fuentes inválidas en el registro de Operaciones.');
       }
       records.set(period,{...config,activatedAt});
