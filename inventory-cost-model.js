@@ -15,8 +15,18 @@
   const value=records.reduce((total,row)=>total+(kind==='pt'?row.knownValue:row.value),0);
   return {cutoff:cut.cutoff,value,partial:records.length<rows.length||rows.some(row=>row.missingCostUnits>0)};
  }
- function monthly({pt=[],log=[],currentMonth,company='',exact=false,count=12}){
+ function monthly({wip=[],pt=[],log=[],currentMonth,company='',exact=false,count=12}){
   const maps={wip:new Map(),pt:new Map(),log:new Map()};
+  // Each archived WIP cut is a single EU + TEX balance.
+  if(!company){
+   for(const {cutoff,value,active,matched} of wip){
+    if(!validDate(cutoff))continue;
+    const month=cutoff.slice(0,7);
+    const monthEnd=cutoff===endOfMonth(month);
+    if((exact&&!monthEnd)||maps.wip.get(month)?.cutoff>=cutoff)continue;
+    maps.wip.set(month,{cutoff,value,partial:matched<active,exact:monthEnd});
+   }
+  }
   for(const kind of ['pt','log']){
    for(const cut of [...(kind==='pt'?pt:log)].sort((a,b)=>a.cutoff.localeCompare(b.cutoff))){
     if(!validDate(cut.cutoff)||!Array.isArray(cut.summary))continue;

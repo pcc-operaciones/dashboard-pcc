@@ -29,5 +29,7 @@ test('solo publica nuevos cierres registrados y cruza WIP del mismo fin de mes',
   const wip = history.readWip([wipHeader, ['2026-11-30', 100, '', 2, 0], ['2027-01-31', 30, 100, 2, 2]]);
   assert.deepEqual(history.compile(registered, wip, '2026-11').map(row => [row.key,row.wip?.units,row.wip?.value]), [['2026-11',100,null]]);
   assert.deepEqual(history.compile(registered, wip, '2027-02').map(row => [row.key,row.wip?.units]), [['2026-12',undefined],['2026-11',100]]);
-  assert.throws(() => history.readWip([wipHeader, ['2026-11-12', 10, 100, 1, 1]]), /inválida/);
+  assert.throws(() => history.readWip([wipHeader, ['2026-11-31', 10, 100, 1, 1]]), /inválida/);
+  const archived = history.readWip([wipHeader, ['2026-11-29', 10, 100, 1, 1], ['2026-11-12', 5, 40, 1, 1]]);
+  assert.equal(history.compile(registered, archived, '2026-11')[0].wip.cutoff, '2026-11-29');
 });

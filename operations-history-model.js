@@ -75,8 +75,9 @@
     return [cutoff, ...metrics, ...quality, withData.length, expected];
   }
 
-  function readRows(rows, header, parse) {
+  function readRows(rows, header, parse, allowEarlierCut = false) {
     const result = new Map();
+    const dates = new Set();
     if (!rows.length) return result;
     const columns = rows[0].map(normalize);
     const indexes = header.map(label => columns.indexOf(label));
@@ -86,10 +87,15 @@
       const values = indexes.map(index => row[index]);
       const cutoff = String(values[0] ?? '');
       const key = cutoff.slice(0, 7);
-      if (!cutoff || cutoff !== monthEnd(key)) throw new Error('Fecha de cierre inválida.');
+      const end = monthEnd(key);
+      if (!end || !/^20\d{2}-\d{2}-\d{2}$/.test(cutoff) || cutoff.slice(-2) === '00' || cutoff > end || (!allowEarlierCut && cutoff !== end)) {
+        throw new Error('Fecha de cierre inválida.');
+      }
       if (key < firstMonth) continue;
-      if (result.has(key)) throw new Error('Fecha de cierre repetida.');
-      result.set(key, parse(values));
+      if (dates.has(cutoff)) throw new Error('Fecha de cierre repetida.');
+      dates.add(cutoff);
+      const parsed = parse(values);
+      if (!result.has(key) || cutoff > result.get(key).cutoff) result.set(key, parsed);
     }
     return result;
   }
@@ -104,14 +110,14 @@
   }
 
   function readWip(rows) {
-    return readRows(rows, wipHeader, ([, units, value, active, matched]) => {
+    return readRows(rows, wipHeader, ([cutoff, units, value, active, matched]) => {
       const known = number(value);
       if (![units, active, matched].every(count) || active > units || matched > active ||
           (!blank(value) && (known === null || known < 0)) || (matched > 0 && known === null) || (matched === 0 && known > 0)) {
         throw new Error('Cierre WIP inválido.');
       }
-      return {units, value: matched > 0 || units === 0 ? known : null, active, matched};
-    });
+      return {cutoff, units, value: matched > 0 || units === 0 ? known : null, active, matched};
+    }, true);
   }
 
   function compile(ops, wip, limit = previousMonth()) {

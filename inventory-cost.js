@@ -14,6 +14,7 @@
  const date=s=>s?s.split('-').reverse().join('/'):'—';
  const status=s=>({loading:'Consultando',ready:'Disponible',error:'Fuente no disponible',empty:'Sin registros'})[s]||s;
  const sources={wip:'WIP',pt:'Inventario PT',log:'Logística'};
+ const historySources={...sources,wip:'Operaciones PCC (WIP)'};
  const pages={current:'Resumen',sections:'Participación por sección',aging:'Más de 90 días',wip:'WIP por estado',history:'Histórico mensual'};
  function comparison(rows,compact=false){
   const areas=model.byArea(rows);
@@ -38,7 +39,7 @@
  const dialog=embedded?root.closest('dialog'):null;
  const visible=()=>!root.hidden&&(!embedded||dialog.open);
  let company='',sectionArea='',agingArea='',view='current',exactClose=false,current,chart;
- const history={pt:{},log:{}};
+ const history={wip:{},pt:{},log:{}};
  const historyRequests=new Map();
  const panelId=embedded?'ic-modal-report':'ic-report';
  root.innerHTML=(embedded?'':'<header class="ic-header"><div><h1 tabindex="-1">Costo inventarios</h1><p>Valoración consolidada en pesos colombianos</p></div>'+
@@ -112,11 +113,12 @@
    areaFilter(agingArea)+'</div>'+sections(true,agingArea)+'</article>';
  }
  const month=key=>monthLabel.format(new Date(key+'-15T12:00:00Z'));
+ const historyKeys=()=>company?['pt','log']:model.sources;
  function drawHistory(body){
-  const keys=['pt','log'];
-  const failed=keys.filter(key=>history[key].error).map(key=>sources[key]);
-  const loading=keys.filter(key=>historyRequests.has(key)||(!history[key].cuts&&!history[key].error)).map(key=>sources[key]);
-  const points=model.monthly({pt:history.pt.cuts,log:history.log.cuts,
+  const keys=historyKeys();
+  const failed=keys.filter(key=>history[key].error).map(key=>historySources[key]);
+  const loading=keys.filter(key=>historyRequests.has(key)||(!history[key].cuts&&!history[key].error)).map(key=>historySources[key]);
+  const points=model.monthly({wip:history.wip.cuts,pt:history.pt.cuts,log:history.log.cuts,
    currentMonth:dateLabel.format(new Date()).slice(0,7),company,exact:exactClose});
   const graph=points.filter(point=>point.valued.length);
   const months=graph.length?points.filter(point=>point.month>=graph[0].month&&point.month<=graph.at(-1).month):[];
@@ -124,7 +126,7 @@
   const caption=[
    loading.length?'Consultando '+loading.join(' y ')+'…':'',
    failed.length?'No se pudo actualizar '+failed.join(' y ')+'.':''
-  ].filter(Boolean).join(' ')||'Cortes publicados por Inventario PT y Logística.'+
+  ].filter(Boolean).join(' ')||'Cortes publicados por '+(company?'':'Operaciones PCC, ')+'Inventario PT y Logística.'+
    (embedded&&(current.filters.line.length||current.filters.category.length)?' Los cortes históricos se consultan por empresa.':'');
   const value=(p,key)=>{
    const item=p.values[key];
@@ -141,11 +143,13 @@
     [...points].reverse().map(p=>'<tr><th scope="row">'+month(p.month)+'</th>'+model.sources.map(key=>'<td>'+value(p,key)+'</td>').join('')+
     '<td class="ic-money">'+money(p.total)+(p.valued.length?(p.sameCut?'<small>Parcial · '+p.valued.length+' de 3 fuentes</small>':'<small>Fechas distintas</small>'):'')+
     '</td><td>'+signed(p.delta)+(finite(p.rate)?'<small>'+percent.format(p.rate)+'</small>':'')+'</td></tr>'))+
-   '<p class="ic-note">Un cierre exacto corresponde al último día calendario del mes. La variación exige dos cierres consecutivos con las mismas fuentes y sin costos parciales. * Valoración parcial. WIP publica su último corte y los históricos de tiendas están pendientes.</p></article>';
+   '<p class="ic-note">Un cierre exacto corresponde al último día calendario del mes. La variación exige dos cierres consecutivos con las mismas fuentes y sin costos parciales. * Valoración parcial. '+
+   (!company&&history.wip.cuts?.length===0&&!history.wip.error?'Todavía no hay cierres de valoración WIP publicados. ':'')+
+   'El archivo de cierres WIP de Operaciones PCC consolida EU y TEX y se consulta en Todas las empresas. Los históricos de tiendas están pendientes.</p></article>';
   const canvas=$('.ic-chart canvas');
   if(!canvas)return;
   chart=new Chart(canvas,{type:'bar',data:{labels:months.map(p=>month(p.month)),datasets:series.map(key=>({
-   label:sources[key],data:months.map(p=>p.values[key]?.value??null),backgroundColor:{wip:'#537faa',pt:'#149687',log:'#526fa3'}[key],
+   label:historySources[key],data:months.map(p=>p.values[key]?.value??null),backgroundColor:{wip:'#93612d',pt:'#149687',log:'#526fa3'}[key],
    skipNull:true,borderRadius:3,maxBarThickness:52
   }))},options:{animation:false,maintainAspectRatio:false,scales:{y:{beginAtZero:true,ticks:{callback:value=>num(value/1e6)+' M'}},
    x:{ticks:{maxRotation:0},grid:{display:false}}},plugins:{legend:{labels:{usePointStyle:true,boxWidth:8}},
@@ -154,15 +158,19 @@
  }
  const historyFrames={pt:'iframe-inventario',log:'iframe-logistica'};
  function refreshHistory(force=false){
-  for(const [key,id] of Object.entries(historyFrames)){
+  for(const key of historyKeys()){
    if(historyRequests.has(key)||(!force&&(history[key].cuts||history[key].error)))continue;
-   const frame=document.getElementById(id)?.contentWindow;
-   const source=key==='pt'?frame?.PccInventoryHistoryView:frame?.PccLogisticsHistory;
+   const frame=key==='wip'?null:document.getElementById(historyFrames[key])?.contentWindow;
+   const source=key==='wip'?window.PccOpsHistory:key==='pt'?frame?.PccInventoryHistoryView:frame?.PccLogisticsHistory;
    if(!source){
     if(force)history[key].error=true;
     continue;
    }
-   const request=Promise.resolve().then(()=>key==='pt'?source.costCuts(force):source.readIndex(force).then(index=>index.cuts))
+   const request=Promise.resolve().then(()=>{
+    if(key==='wip')return source.readWip(readOpsCloseSheet).then(cuts=>[...cuts.values()]);
+    if(key==='pt')return source.costCuts(force);
+    return source.readIndex(force).then(index=>index.cuts);
+   })
     .then(cuts=>{history[key]={cuts};},()=>{history[key].error=true;})
     .finally(()=>{historyRequests.delete(key);if(view==='history')draw();});
    historyRequests.set(key,request);

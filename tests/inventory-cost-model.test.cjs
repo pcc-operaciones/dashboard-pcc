@@ -1,6 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const {monthly,byArea}=require('../inventory-cost-model.js');
+const {readWip}=require('../operations-history-model.js');
 
 test('Costo inventarios: compara los saldos por área y conserva los datos pendientes',()=>{
  const cutoff='2026-11-12';
@@ -35,4 +36,26 @@ test('Costo inventarios: distingue cierre exacto, corte parcial y fuente sin val
  assert.equal(available[2].total,null);
  assert.equal(monthly({...source,company:'TEX'})[0].values.pt.value,null);
  assert.equal(monthly({...source,company:''})[1].delta,null);
+});
+
+test('Costo inventarios: incorpora el cierre WIP de noviembre en ambos modos y solo para todas las empresas',()=>{
+ const wip=[...readWip([
+  ['FECHA_CORTE','UNIDADES_WIP','VALOR_CONOCIDO_COP','OP_ACTIVAS','OP_CON_COSTO'],
+  ['2026-11-30',100,250,3,2],
+  ['2026-12-31',80,150,2,2]
+ ]).values()];
+ const options={wip,currentMonth:'2026-12',count:2,
+  pt:[{cutoff:'2026-11-30',summary:[{company:'EU',knownValue:400,knownCostUnits:10,missingCostUnits:0}]}],
+  log:[{cutoff:'2026-11-24',summary:[{company:'EU',value:300}]}]};
+ for(const exact of [false,true]){
+  const [oct,nov]=monthly({...options,exact});
+  assert.equal(oct.values.wip,null);
+  assert.deepEqual(nov.values.wip,{cutoff:'2026-11-30',value:250,partial:true,exact:true});
+  assert.deepEqual(nov.valued,exact?['wip','pt']:['wip','pt','log']);
+  assert.equal(nov.total,exact?650:null);
+  for(const company of ['EU','TEX'])assert.equal(monthly({...options,exact,company})[1].values.wip,null);
+ }
+ const earlier=[{cutoff:'2026-11-28',value:180,active:2,matched:2},{cutoff:'2026-11-24',value:200,active:2,matched:2}];
+ assert.deepEqual(monthly({...options,wip:earlier})[1].values.wip,{cutoff:'2026-11-28',value:180,partial:false,exact:false});
+ assert.equal(monthly({...options,wip:earlier,exact:true})[1].values.wip,null);
 });

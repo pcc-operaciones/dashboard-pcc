@@ -20,11 +20,11 @@
 <script src="executive-model.js?v=2.4"></script>
 <script src="cost-model.js?v=1.4"></script>
 <script src="wip-cost-groups.js?v=2"></script>
-<script src="operations-history-model.js?v=2"></script>
-<script src="operations-history.js?v=3"></script>
+<script src="operations-history-model.js?v=4"></script>
+<script src="operations-history.js?v=5"></script>
 <link rel="stylesheet" href="operations-history.css?v=3">
 <script src="atlas-model.js?v=1.9"></script>
-<script src="inventory-cost-model.js?v=3"></script>
+<script src="inventory-cost-model.js?v=5"></script>
 <link rel="stylesheet" href="inventory-cost.css?v=3">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
@@ -2278,8 +2278,12 @@ async function fetchSheet(sid, sheet, range, {unformatted=false, track=true, ...
   return track ? PccData.load(sheet + ' · ' + sid.slice(-6), read, {group:sheet==='Costos Unificados'?'cos':'ops',sheet,...meta}) : read();
 }
 
+function readOpsCloseSheet(sheet, range) {
+  return fetchSheet(KPI_ID, sheet, range, {unformatted:true, track:false});
+}
+
 function loadOpsHistory(force=false) {
-  return window.PccOpsHistory.load((sheet, range) => fetchSheet(KPI_ID, sheet, range, {unformatted:true, track:false}), force);
+  return window.PccOpsHistory.load(readOpsCloseSheet, force);
 }
 
 // ═══════════════════════════════════════════════════
@@ -10128,7 +10132,7 @@ function exportTablaPDF(tableId, titulo) {
 
 <script src="executive-adapter.js?v=2.4"></script>
 <script src="executive.js?v=2.6"></script>
-<script src="inventory-cost.js?v=5"></script>
+<script src="inventory-cost.js?v=6"></script>
 <script src="atlas.js?v=1.20"></script>
 </body>
 </html>

@@ -21,7 +21,7 @@
       ['Cumplimiento', format(percent, row.compliance)],
       ['No conforme', row.units > 0 ? format(percent, row.nonconforming / row.units) : '—',
         row.units > 0 ? `${quantity.format(row.nonconforming)} de ${quantity.format(row.units)} unidades` : 'Sin registros de calidad'],
-      ['Unidades WIP', format(quantity, wip?.units), wip ? '' : 'Sin corte WIP del mes'],
+      ['Unidades WIP', format(quantity, wip?.units), wip ? 'Corte '+wip.cutoff.split('-').reverse().join('/') : 'Sin corte WIP del mes'],
       ['Valor WIP conocido', format(currency, wip?.value), wip ? `${quantity.format(wip.matched)} de ${quantity.format(wip.active)} OP con costo` : 'Sin corte WIP del mes'],
     ];
   }
@@ -79,23 +79,27 @@
     }));
   }
 
+  async function readClose(read, sheet, range, parse) {
+    try {
+      return parse(await read(sheet, range));
+    } catch (error) {
+      if (error.status === 400 && (/Unable to parse range/i.test(error.message) || error.code === 'SOURCE_UNAVAILABLE')) return new Map();
+      throw error;
+    }
+  }
+
+  const readWip = read => readClose(read, 'OPS_WIP_CIERRES', 'A:E', model.readWip);
+
   async function load(read, force = false) {
     if (pending) return pending;
     if (loaded && !force) return;
     const sources = [
-      ['Operaciones', 'OPS_CIERRES', 'A:H', model.readOps],
-      ['WIP', 'OPS_WIP_CIERRES', 'A:E', model.readWip],
+      ['Operaciones', () => readClose(read, 'OPS_CIERRES', 'A:H', model.readOps)],
+      ['WIP', () => readWip(read)],
     ];
     get('status').textContent = 'Consultando los cierres registrados…';
     get('panel').setAttribute('aria-busy', 'true');
-    pending = Promise.allSettled(sources.map(async ([, sheet, range, parse]) => {
-      try {
-        return parse(await read(sheet, range));
-      } catch (error) {
-        if (error.status === 400 && (/Unable to parse range/i.test(error.message) || error.code === 'SOURCE_UNAVAILABLE')) return new Map();
-        throw error;
-      }
-    })).then(results => {
+    pending = Promise.allSettled(sources.map(([, readSource]) => readSource())).then(results => {
       const unavailable = sources.filter((_, i) => results[i].status === 'rejected').map(([label]) => label);
       const data = results.map(result => result.status === 'fulfilled' ? result.value : new Map());
       rows = model.compile(...data);
@@ -116,5 +120,5 @@
     return pending;
   }
 
-  window.PccOpsHistory = {load, scope: () => get('year').value || 'Todos los años'};
+  window.PccOpsHistory = {load, readWip, scope: () => get('year').value || 'Todos los años'};
 })();
